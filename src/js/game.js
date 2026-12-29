@@ -110,34 +110,80 @@ function movePacman( game ) {
   wrapTunnel( p, width );
 }
 
-function decideGhost( game, g ) {
-  const grid = game.grid;
-  const p = game.pacman;
+function manhattan( ax, ay, bx, by ) {
+  return Math.abs( ax - bx ) + Math.abs( ay - by );
+}
 
+// Elige direccion hacia un objetivo (celda). Reglas: no reversa, canMove,
+// distancia Manhattan; si no hay salida, permite reversa forzada.
+function chooseDirectionToTarget( game, g, target ) {
+  const grid = game.grid;
   const options = Object.keys( DIRS ).filter(
     ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
   );
-  // Sin salida (callejon): permitir el giro de 180.
-  const choices = options.length ? options : [ '' + OPPOSITE[ g.dir ] ];
+  const choices = options.length ? options : [ OPPOSITE[ g.dir ] ];
 
-  if ( g.kind === 'hunter' ) {
-    const px = Math.round( p.x );
-    const py = Math.round( p.y );
-    let best = choices[ 0 ];
-    let bestDist = Infinity;
-    for ( const dir of choices ) {
-      const d = DIRS[ dir ];
-      const nx = g.x + d.x;
-      const ny = g.y + d.y;
-      const dist = Math.abs( nx - px ) + Math.abs( ny - py );
-      if ( dist < bestDist ) {
-        bestDist = dist;
-        best = dir;
-      }
+  let best = choices[ 0 ];
+  let bestDist = Infinity;
+  for ( const dir of choices ) {
+    const d = DIRS[ dir ];
+    const nx = g.x + d.x;
+    const ny = g.y + d.y;
+    const dist = manhattan( nx, ny, target.x, target.y );
+    if ( dist < bestDist ) {
+      bestDist = dist;
+      best = dir;
     }
-    g.dir = best;
+  }
+  return best;
+}
+
+function chooseRandomDirection( game, g ) {
+  const grid = game.grid;
+  const options = Object.keys( DIRS ).filter(
+    ( dir ) => dir !== OPPOSITE[ g.dir ] && canMove( grid, g.x, g.y, dir, 'ghost' )
+  );
+  const choices = options.length ? options : [ OPPOSITE[ g.dir ] ];
+  return choices[ Math.floor( Math.random() * choices.length ) ];
+}
+
+function getGhostTarget( game, g ) {
+  const p = game.pacman;
+  const px = Math.round( p.x );
+  const py = Math.round( p.y );
+  const pDir = DIRS[ p.dir ] || DIRS.left;
+
+  if ( g.kind === 'blinky' ) {
+    return { x: px, y: py };
+  }
+
+  if ( g.kind === 'pinky' ) {
+    return { x: px + pDir.x * 4, y: py + pDir.y * 4 };
+  }
+
+  if ( g.kind === 'inky' ) {
+    const blinky = game.ghosts.find( ( ghost ) => ghost.kind === 'blinky' );
+    const bx = blinky ? Math.round( blinky.x ) : px;
+    const by = blinky ? Math.round( blinky.y ) : py;
+    const pinkyTarget = { x: px + pDir.x * 4, y: py + pDir.y * 4 };
+    return {
+      x: pinkyTarget.x + ( pinkyTarget.x - bx ),
+      y: pinkyTarget.y + ( pinkyTarget.y - by ),
+    };
+  }
+
+  // clyde: persigue cuando esta lejos (>= 8); aleatorio/evasivo cuando esta cerca.
+  const dist = manhattan( Math.round( g.x ), Math.round( g.y ), px, py );
+  if ( dist >= 8 ) return { x: px, y: py };
+  return null;
+}
+
+function decideGhost( game, g ) {
+  const target = getGhostTarget( game, g );
+  if ( target ) {
+    g.dir = chooseDirectionToTarget( game, g, target );
   } else {
-    g.dir = choices[ Math.floor( Math.random() * choices.length ) ];
+    g.dir = chooseRandomDirection( game, g );
   }
 }
 
